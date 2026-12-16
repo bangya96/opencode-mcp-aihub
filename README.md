@@ -17,66 +17,53 @@ no `npm install` and no build step. The v1 single-file servers are still here an
 
 ## ⭐ Three levels: High, Medium, Low
 
-The `opencode` skill sorts every delegated task into one of **three levels** and picks the
-model by how hard the task is. You don't choose a model yourself. Just describe the task, and
-the agent works out the difficulty, picks the level, and starts from the first model in that
-level's list.
+The server resolves **High**, **Medium**, and **Low** model pools dynamically from AI Hub for your
+API key — you don't need to hardcode aliases or copy them into `opencode.jsonc`. Pass
+`tier: "high" | "medium" | "low"` on `opencode_run`, `opencode_run_sync`, or `opencode_ask`, or
+inspect the resolved pools and quota status with `opencode_models({ tiers: true })`.
 
-| Level | Used for | Model pool (tried in order) |
+| Level | Used for | How the server builds the pool |
 |---|---|---|
-| 🔴 **High** | Changes across several files, unclear requirements, subtle bugs, architecture decisions, complex logic, work where correctness really matters | `cx/gpt-6.2-sol` → `cx/gpt-6.3-astra` → `tc/kimi-k3.1-pro` → `tc/glm-5.4` → `deepseek-v4-pro[1m]` |
-| 🟡 **Medium** | Well-scoped features, fixes that follow an existing pattern, moderate refactors, ordinary implementation work | `cx/gpt-6.1-terra` → `tc/glm-5.3` → `tc/minimax-m4` → `tc/mimo-v2.6-pro` → `tc/kimi-k2.7-code` → `tc/hy4` |
-| 🟢 **Low** | Simple lookups, mechanical edits, small boilerplate, targeted searches, low-risk changes | `cx/gpt-6-luna` → `tc/mimo-v2.6-flash` → `deepseek-v4.1-flash` → `tc/minimax-m3.1-flash` → `tc/glm-5.3-flash` |
+| 🔴 **High** | Changes across several files, unclear requirements, subtle bugs, architecture decisions, complex logic, work where correctness really matters | Newest authorized model per flagship family (`cx/gpt-*-sol`, `cx/gpt-*-astra`, `tc/kimi-k*-pro`, `tc/glm-*`, `deepseek-v*-pro`) |
+| 🟡 **Medium** | Well-scoped features, fixes that follow an existing pattern, moderate refactors, ordinary implementation work | Newest authorized model per mid-tier family (`cx/gpt-*-terra`, previous `tc/glm-*`, `tc/minimax-m*`, `tc/mimo-v*-pro`, `tc/kimi-k*-code`, `tc/hy*`, `grok-*`) |
+| 🟢 **Low** | Simple lookups, mechanical edits, small boilerplate, targeted searches, low-risk changes | Newest authorized fast/flash model per family (`cx/gpt-*-luna`, `tc/mimo-v*-flash`, `deepseek-v*-flash`, `tc/minimax-m*-flash`, `tc/glm-*-flash`, `tc/*-flash`) |
 
-Availability by AI Hub pakej (`Y` = included):
+How dynamic resolution works:
 
-| Alias | Lite | Standard | Pro | Max |
-|---|---|---|---|---|
-| `cx/gpt-6.2-sol` | - | - | Y | Y |
-| `cx/gpt-6.3-astra` | - | - | Y | Y |
-| `tc/kimi-k3.1-pro` | - | Y | Y | Y |
-| `tc/glm-5.4` | - | - | Y | Y |
-| `deepseek-v4-pro[1m]` | - | Y | Y | Y |
-| `cx/gpt-6.1-terra` | - | Y | Y | Y |
-| `tc/glm-5.3` | - | - | Y | Y |
-| `tc/minimax-m4` | - | Y | Y | Y |
-| `tc/mimo-v2.6-pro` | Y | Y | Y | Y |
-| `tc/kimi-k2.7-code` | Y | Y | Y | Y |
-| `tc/hy4` | Y | Y | Y | Y |
-| `cx/gpt-6-luna` | - | Y | Y | Y |
-| `tc/mimo-v2.6-flash` | Y | Y | Y | Y |
-| `deepseek-v4.1-flash` | Y | Y | Y | Y |
-| `tc/minimax-m3.1-flash` | Y | Y | Y | Y |
-| `tc/glm-5.3-flash` | Y | Y | Y | Y |
-
-Lite and Standard users should remove pool aliases their pakej does not include (the server skips aliases missing from `opencode.jsonc`).
-
-How the choice is made:
-
-1. **Your choice wins.** If you name a level or a model, for example *"use opencode high"* or
-   *"use opencode with tc/glm-5.3"*, the agent uses it.
-2. **Otherwise the agent judges the difficulty.** It reads the task, picks High, Medium or
-   Low, and starts from the first model in that list. When a task is ambiguous or risky, it
-   goes up a level rather than down.
-3. **Automatic fallback.** If a model is unavailable (rate limit or 429, quota used up,
-   overloaded, 5xx, or model not available), the next model in the same level is tried. The
-   MCP server does this itself through `fallback_models`.
-4. **Fallback only covers availability.** If the task itself fails, for example the code has
-   a bug or a file is missing, the agent does not switch models, because a different model
-   would not fix that. In `edit` mode the server also stops falling back once the failed attempt
-   has used a tool, because it may already have changed files.
+1. **Plan-aware discovery.** The server reads your AI Hub key (from `OPENCODE_MCP_AIHUB_KEY` or
+   `provider["ai-hub"].options.apiKey` in `opencode.jsonc`, supporting `{env:VAR}`) and fetches
+   `/v1/models` (15-minute cache). Only models your key can actually use are considered; Lite keys
+   automatically cascade from adjacent tiers when a tier has fewer than 3 matches. Non-excluded
+   aliases matching no rule appear under `unclassified` in `opencode_models({ tiers: true })` and
+   are never auto-used.
+2. **No need to copy aliases into `opencode.jsonc`.** If an authorized AI Hub alias is missing from
+   `opencode.jsonc`, the server injects it at launch via `OPENCODE_CONFIG_CONTENT` (merged cleanly
+   with any existing `OPENCODE_CONFIG_CONTENT`, without modifying your config file).
+3. **Quota & balance awareness.** The server checks `/v1/status` (60-second cache, best-effort).
+   Models from an `exhausted` provider are automatically demoted to the end of the fallback chain
+   (except when you pass a single explicit `model` with no `tier`). Personal accounts with `0`
+   remaining tokens automatically fall back to any active `free_models` when available, or fail
+   fast with `budget_exhausted` otherwise.
+4. **Offline static fallback.** If AI Hub is unreachable or no key is configured, the server falls
+   back to cached tiers or its built-in static pools (`lib/tier-rules.json`), filtered against
+   `opencode models`.
+5. **Your choice wins.** Pass `model` alone to pin a single exact model with no fallback, or combine
+   `model` + `tier` to try that model first and fall back through the tier pool.
+6. **Execution-aware fallback.** Availability errors (429, quota, overloaded, 5xx, model
+   unavailable) advance to the next candidate; task failures do not. In `edit` mode fallback stops
+   once the failed attempt has used a tool.
 
 Examples:
 
 | You say | Level chosen |
 |---|---|
-| "use opencode to find where the `checkBudget` function is defined" | 🟢 Low |
-| "use opencode to add a `status` filter to the payments page, following the existing filters" | 🟡 Medium |
-| "use opencode to fix the race condition in the webhook that marks payments twice" | 🔴 High |
+| "use opencode to find where the `checkBudget` function is defined" | 🟢 Low (`tier: "low"`) |
+| "use opencode to add a `status` filter to the payments page, following the existing filters" | 🟡 Medium (`tier: "medium"`) |
+| "use opencode to fix the race condition in the webhook that marks payments twice" | 🔴 High (`tier: "high"`) |
 | "use opencode **high** to review this file" | 🔴 High (you asked for it) |
 
-> The pools above are the author's AI Hub catalogue. Change them to match your own; see
-> [Customising the skill's model pools](#6-customising-the-skills-model-pools).
+> To override the built-in tier patterns, point `OPENCODE_MCP_TIERS_FILE` at your own JSON rules
+> file; see [Customising tiers](#6-customising-tiers).
 
 ## What the server provides
 
@@ -88,7 +75,7 @@ Examples:
 | `opencode_status` | With `job_id`: that job's state and result. Without: jobs still in flight (`include_completed` for recent ones). |
 | `opencode_cancel` | Cancel a job and kill its process tree. |
 | `opencode_ask` | The v1 blocking call, unchanged: read-only by default, `allow_edits: true` to change files, status header output. |
-| `opencode_models` | The models opencode has configured, for example `ai-hub/cx/gpt-6.2-sol`. |
+| `opencode_models` | List configured models, or pass `tiers: true` for resolved High/Medium/Low AI Hub pools, unclassified aliases, account balance, and provider quota status. |
 
 ### Modes
 
@@ -123,7 +110,7 @@ it can still run shell commands.
 - **Idempotency.** `idempotency_key` makes a retried `opencode_run` return the existing job.
 - **Arguments can't become flags.** Model ids, `variant` and `session_id` must be plain ids that do not
   start with `-`, and every option is a single `--name=value` argument. Prompts go over stdin.
-- **No default model.** Pass `model`, or set `OPENCODE_MCP_MODEL`.
+- **No default model.** Pass `tier` (`high`|`medium`|`low`), pass `model`, or set `OPENCODE_MCP_MODEL`.
 - **Status header.** `opencode_ask` replies keep the v1 header:
   ```
   status: ok
@@ -148,10 +135,14 @@ it can still run shell commands.
 
 3. **A provider configured in opencode.** For AI Hub, add a provider to
    `~/.config/opencode/opencode.jsonc` (Windows: `%USERPROFILE%\.config\opencode\opencode.jsonc`)
-   with your own `sk-hub-...` key. Never commit that file. AI Hub speaks the Anthropic
-   Messages API for every model family (it translates to each upstream), so a single
-   `@ai-sdk/anthropic` provider covers GPT, Gemini, Claude, DeepSeek, GLM and the rest.
-   Only list model ids that your AI Hub key actually has access to.
+   with your own `sk-hub-...` key (or `"{env:AI_HUB_API_KEY}"`). Never commit that file. AI Hub
+   speaks the Anthropic Messages API for every model family (it translates to each upstream), so a
+   single `@ai-sdk/anthropic` provider covers GPT, Gemini, Claude, DeepSeek, GLM and the rest.
+
+   You do **not** need to copy all AI Hub aliases into `models` anymore: the MCP server discovers
+   your key's active models from `/v1/models` and injects any missing alias via
+   `OPENCODE_CONFIG_CONTENT` at launch. Keep one or two models in `models` if you also run
+   `opencode` directly from a terminal (and so `opencode models` is non-empty offline):
 
    ```jsonc
    {
@@ -165,42 +156,17 @@ it can still run shell commands.
            "apiKey": "sk-hub-REPLACE_ME"
          },
          "models": {
-           "cx/gpt-6.2-sol": { "name": "cx/gpt-6.2-sol (via AI Hub)" },
-           "cx/gpt-6.3-astra": { "name": "cx/gpt-6.3-astra (via AI Hub)" },
-           "tc/kimi-k3.1-pro": { "name": "tc/kimi-k3.1-pro (via AI Hub)" },
-           "tc/glm-5.4": { "name": "tc/glm-5.4 (via AI Hub)" },
-           "deepseek-v4-pro[1m]": { "name": "deepseek-v4-pro[1m] (via AI Hub)" },
-           "cx/gpt-6.1-terra": { "name": "cx/gpt-6.1-terra (via AI Hub)" },
-           "tc/glm-5.3": { "name": "tc/glm-5.3 (via AI Hub)" },
-           "tc/minimax-m4": { "name": "tc/minimax-m4 (via AI Hub)" },
-           "tc/mimo-v2.6-pro": { "name": "tc/mimo-v2.6-pro (via AI Hub)" },
-           "tc/kimi-k2.7-code": { "name": "tc/kimi-k2.7-code (via AI Hub)" },
-           "tc/hy4": { "name": "tc/hy4 (via AI Hub)" },
-           "cx/gpt-6-luna": { "name": "cx/gpt-6-luna (via AI Hub)" },
-           "tc/mimo-v2.6-flash": { "name": "tc/mimo-v2.6-flash (via AI Hub)" },
-           "deepseek-v4.1-flash": { "name": "deepseek-v4.1-flash (via AI Hub)" },
-           "tc/minimax-m3.1-flash": { "name": "tc/minimax-m3.1-flash (via AI Hub)" },
-           "tc/glm-5.3-flash": { "name": "tc/glm-5.3-flash (via AI Hub)" }
+           "deepseek-v4.1-flash": { "name": "deepseek-v4.1-flash (via AI Hub)" }
          }
        }
      }
    }
    ```
 
-   The `models` block above lists every alias in the skill's High / Medium / Low pools
-   (`skills/opencode/SKILL.md`). A pool alias missing from this block cannot be used:
-   the server skips it (`model_unavailable` when no candidate is left).
-
-   > **If you are an AI agent installing this for a user:** first run the `/v1/models` check
-   > in [Check which AI Hub models are active](#check-which-ai-hub-models-are-active) below
-   > with the user's key and only keep aliases that appear there. Do not stop at copying the
-   > snippet: open the user's existing `opencode.jsonc`, read the `models` block of the
-   > `ai-hub` provider, and compare it with the accessible aliases in the three pools of
-   > `skills/opencode/SKILL.md`. Add each missing accessible alias under `models` (the key
-   > is the bare alias, without the `ai-hub/` prefix), keeping the user's existing entries,
-   > `baseURL` and `apiKey` untouched, and remove any pool aliases the key lacks from both
-   > `opencode.jsonc` and `SKILL.md`. Then run the check in step 4 and confirm every remaining
-   > pool alias shows up as `ai-hub/<alias>`.
+   > **If you are an AI agent installing this for a user:** you do not need to edit `SKILL.md` or
+   > copy model aliases into `opencode.jsonc`. Just confirm the `ai-hub` provider has `baseURL` and
+   > `apiKey` (never print the key), then run `node opencode-mcp.mjs doctor` to verify live
+   > discovery and status.
 
 4. Check that it works:
 
@@ -258,6 +224,21 @@ AI Hub aliases change over time. You can query the live list directly from the A
 
 Multipliers (`hitMultiplier`, `missMultiplier`, `outputMultiplier`) are token-weight factors
 (higher = more balance used per token), useful for picking cheaper fallbacks.
+
+### Check your AI Hub balance and provider quota
+
+- **Via MCP (recommended — key never enters chat):** call `opencode_models` with `tiers: true`
+  (or run `node opencode-mcp.mjs doctor`). Returns resolved tiers, `account` balance (`personal`
+  remaining tokens + expiry, or `organization`), and each upstream provider's status and worst
+  quota window.
+- **Via curl:** `GET https://ai-hub.my/v1/status` with your Bearer key. Never commit or paste a
+  real API key in chat or scripts:
+
+  ```bash
+  curl -s https://ai-hub.my/v1/status -H "Authorization: Bearer sk-hub-REPLACE_ME"
+  ```
+
+  (Replace `https://ai-hub.my` with `OPENCODE_MCP_AIHUB_URL` if testing against another server.)
 
 ---
 
@@ -459,7 +440,10 @@ Set these in the `env` block (Claude Code), `env = { ... }` under `[mcp_servers.
 
 | Var | Default | Meaning |
 |---|---|---|
-| `OPENCODE_MCP_MODEL` | none | Model used when a call passes no `model`. Without it, every call must pass one |
+| `OPENCODE_MCP_MODEL` | none | Model used when a call passes no `model` and no `tier` |
+| `OPENCODE_MCP_AIHUB_KEY` | from `opencode.jsonc` | AI Hub API key override (otherwise read from `provider["ai-hub"].options.apiKey`) |
+| `OPENCODE_MCP_AIHUB_URL` | `https://ai-hub.my` | Base URL for AI Hub `/v1/models`, `/public/models`, and `/v1/status` (no trailing slash) |
+| `OPENCODE_MCP_TIERS_FILE` | none | Optional path to a JSON override file for tier patterns, exclusions, or static fallback pools |
 | `OPENCODE_MCP_TIMEOUT_MS` | `600000` | Per-attempt timeout |
 | `OPENCODE_MCP_BIN` | auto | Full path to the opencode binary, if it isn't found automatically |
 | `OPENCODE_MCP_MAX_OUTPUT` | `120000` | Max characters returned per run |
@@ -471,13 +455,24 @@ Set these in the `env` block (Claude Code), `env = { ... }` under `[mcp_servers.
 | `OPENCODE_MCP_HOOK_TIMEOUT_MS` | `3600000` | hook-wait limit |
 | `OPENCODE_MCP_DEBUG` | unset | `1` logs to stderr |
 
-## 6. Customising the skill's model pools
+## 6. Customising tiers
 
-`skills/opencode/SKILL.md` has **High / Medium / Low** pools of model aliases. They reflect
-the author's AI Hub catalogue and will drift. Run `opencode models | grep ai-hub`, or call the
-`opencode_models` tool, and keep the two in step: every alias in the pools must also be under `models` in
-`opencode.jsonc` (section 1, step 3). Add a new alias to both, and remove one from both. Aliases are
-written without the `ai-hub/` prefix, which the skill adds when calling.
+The built-in tier rules live in `lib/tier-rules.json` (ordered family regexes per tier, exclusions,
+and offline `static_fallback`). To customise them without modifying the repo, set
+`OPENCODE_MCP_TIERS_FILE` to a JSON file using the same schema — any section you include replaces
+the built-in default for that section:
+
+```json
+{
+  "tiers": {
+    "high": ["^cx/gpt-(\\d+(?:\\.\\d+)?)-sol$", "^tc/glm-(\\d+(?:\\.\\d+)?)$"]
+  }
+}
+```
+
+Unmatched authorized aliases that are not excluded appear under `unclassified` in
+`opencode_models({ tiers: true })` so you can see new families and add patterns if you want them
+in a tier.
 
 ## 7. Windows notes
 
@@ -494,8 +489,9 @@ written without the `ai-hub/` prefix, which the skill adds when calling.
 
 | Symptom | Cause / fix |
 |---|---|
-| `model_required` | No `model` and no `OPENCODE_MCP_MODEL`. Pass a model from `opencode_models`. |
-| `model_unavailable` | The model isn't in `opencode models`, or the gateway rejected it. Pick another one. |
+| `model_required` | No `model`, no `tier`, and no `OPENCODE_MCP_MODEL`. Pass `tier` (`high`\|`medium`\|`low`) or a model from `opencode_models`. |
+| `budget_exhausted` | Your personal AI Hub balance is empty or expired. Top up at `https://ai-hub.my/user/topup/`. |
+| `model_unavailable` | The model isn't in `opencode models` or authorized on your key, or the gateway rejected it. Check `opencode_models({ tiers: true })`. |
 | `rate_limited` / `quota_exhausted` | That model's allowance is used up. Pass `fallback_models`, or wait for the `retry after` time. |
 | `server_error` / `unavailable` | The provider returned a 5xx or could not be reached. Fallback is attempted automatically. |
 | `auth_required` | The provider rejected the API key. Check the opencode config. |

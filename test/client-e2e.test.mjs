@@ -35,8 +35,9 @@ function filteredEnv() {
 
 function startServer(extraEnv = {}, { baseEnv = process.env, stateDir: reuseState } = {}) {
   const stateDir = reuseState || tmp('ocmcp-e2e-state-');
-  const env = { ...baseEnv, OPENCODE_MCP_BIN: FAKE, OPENCODE_MCP_STATE_DIR: stateDir, ...extraEnv };
+  const env = { ...baseEnv, OPENCODE_MCP_BIN: FAKE, OPENCODE_MCP_STATE_DIR: stateDir, OPENCODE_CONFIG: join(stateDir, 'no-opencode.jsonc'), ...extraEnv };
   delete env.OPENCODE_MCP_MODEL;
+  delete env.OPENCODE_MCP_AIHUB_KEY;
   Object.assign(env, extraEnv);
   const child = spawn(process.execPath, [ENTRY], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const pending = new Map();

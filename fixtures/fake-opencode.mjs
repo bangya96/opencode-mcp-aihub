@@ -72,6 +72,18 @@ async function main() {
   }
   if (argv[0] === 'models') {
     const list = (env.FAKE_OC_MODELS ? env.FAKE_OC_MODELS.split('\n') : DEFAULT_MODELS).filter(Boolean);
+    try {
+      const cc = env.OPENCODE_CONFIG_CONTENT ? JSON.parse(env.OPENCODE_CONFIG_CONTENT) : null;
+      const extra = cc?.provider?.['ai-hub']?.models;
+      if (extra && typeof extra === 'object') {
+        for (const alias of Object.keys(extra)) {
+          const id = `ai-hub/${alias}`;
+          if (!list.includes(id)) list.push(id);
+        }
+      }
+    } catch {
+      // ignore
+    }
     const provider = argv[1] && !argv[1].startsWith('-') ? argv[1] : null;
     for (const m of list) if (!provider || m.startsWith(`${provider}/`)) process.stdout.write(`${m}\n`);
     return;
@@ -95,8 +107,15 @@ async function main() {
   }
   session = opt('session') || id('ses');
 
+  let configContent = null;
+  try {
+    if (env.OPENCODE_CONFIG_CONTENT) configContent = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+  } catch {
+    // ignore
+  }
+
   if (env.FAKE_OC_ARGV_LOG) {
-    appendFileSync(env.FAKE_OC_ARGV_LOG, `${JSON.stringify({ argv, cwd: process.cwd(), stdin: dd === -1 ? prompt : null, read_only: readOnly })}\n`);
+    appendFileSync(env.FAKE_OC_ARGV_LOG, `${JSON.stringify({ argv, cwd: process.cwd(), stdin: dd === -1 ? prompt : null, read_only: readOnly, config_content: configContent })}\n`);
   }
   if (opt('format') !== 'json') {
     process.stdout.write(`${env.FAKE_OC_RESPONSE || 'OK from fake opencode ✓ é'}\n`);
@@ -111,6 +130,17 @@ async function main() {
   const failModels = (env.FAKE_OC_FAIL_MODELS || '').split(',').filter(Boolean);
   const response = env.FAKE_OC_RESPONSE || 'OK from fake opencode ✓ é';
   stepStart();
+
+  if (env.FAKE_OC_REQUIRE_DECLARED === '1' && model?.startsWith('ai-hub/')) {
+    const baseList = (env.FAKE_OC_MODELS ? env.FAKE_OC_MODELS.split('\n') : DEFAULT_MODELS).filter(Boolean);
+    const alias = model.slice('ai-hub/'.length);
+    const injected = Boolean(configContent?.provider?.['ai-hub']?.models && Object.hasOwn(configContent.provider['ai-hub'].models, alias));
+    if (!baseList.includes(model) && !injected) {
+      out({ type: 'error', timestamp: now(), sessionID: session, error: { name: 'UnknownError', data: { message: 'Unexpected server error. Check server logs for details.' } } });
+      process.exitCode = 1;
+      return;
+    }
+  }
 
   if (failModels.includes(model)) {
     apiError(429, 'Too Many Requests: rate limit reached for this model', true);

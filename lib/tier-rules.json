@@ -1,0 +1,61 @@
+{
+  "provider": "ai-hub",
+  "max_per_tier": 6,
+  "min_per_tier": 3,
+  "exclude": [
+    "-review$",
+    "\\[1m\\]$",
+    "^tc/auto$",
+    "(?:^|[/-])(image|img|flux|dall-e|midjourney|sdxl|imagen|video|veo|sora|audio|tts|stt|whisper|speech|music|embed|embedding|rerank|ocr|moderation|guard)(?:$|[/-])"
+  ],
+  "tiers": {
+    "high": [
+      "^cx/gpt-(\\d+(?:\\.\\d+)?)-sol$",
+      "^cx/gpt-(\\d+(?:\\.\\d+)?)-astra$",
+      "^tc/kimi-k(\\d+(?:\\.\\d+)?)-pro$",
+      "^tc/glm-(\\d+(?:\\.\\d+)?)$",
+      "^deepseek-v(\\d+(?:\\.\\d+)?)-pro$"
+    ],
+    "medium": [
+      "^cx/gpt-(\\d+(?:\\.\\d+)?)-terra$",
+      "^tc/glm-(\\d+(?:\\.\\d+)?)$",
+      "^tc/minimax-m(\\d+(?:\\.\\d+)?)$",
+      "^tc/mimo-v(\\d+(?:\\.\\d+)?)-pro$",
+      "^tc/kimi-k(\\d+(?:\\.\\d+)?)-code$",
+      "^tc/hy(\\d+(?:\\.\\d+)?)$",
+      "^(?:[\\w-]+/)?grok-(\\d+(?:\\.\\d+)?)$"
+    ],
+    "low": [
+      "^cx/gpt-(\\d+(?:\\.\\d+)?)-luna$",
+      "^tc/mimo-v(\\d+(?:\\.\\d+)?)-flash$",
+      "^deepseek-v(\\d+(?:\\.\\d+)?)-flash$",
+      "^tc/minimax-m(\\d+(?:\\.\\d+)?)-flash$",
+      "^tc/glm-(\\d+(?:\\.\\d+)?)-flash$",
+      "^tc/.*-flash$"
+    ]
+  },
+  "static_fallback": {
+    "high": [
+      "cx/gpt-6.2-sol",
+      "cx/gpt-6.3-astra",
+      "tc/kimi-k3.1-pro",
+      "tc/glm-5.4",
+      "deepseek-v4-pro[1m]"
+    ],
+    "medium": [
+      "cx/gpt-6.1-terra",
+      "tc/glm-5.3",
+      "tc/minimax-m4",
+      "tc/mimo-v2.6-pro",
+      "tc/kimi-k2.7-code",
+      "tc/hy4"
+    ],
+    "low": [
+      "cx/gpt-6-luna",
+      "tc/mimo-v2.6-flash",
+      "deepseek-v4.1-flash",
+      "tc/minimax-m3.1-flash",
+      "tc/glm-5.3-flash"
+    ]
+  }
+}

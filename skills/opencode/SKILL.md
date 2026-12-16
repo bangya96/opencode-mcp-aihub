@@ -1,7 +1,7 @@
 ---
 name: opencode
 description: Delegate implementation, investigation, planning or code review to OpenCode through the opencode MCP tools (opencode_run / opencode_wait / opencode_ask) when the user asks to use OpenCode or explicitly assigns it a task. Triggers include "guna opencode", "suruh opencode", "ask opencode", and "delegate to opencode". Requests mentioning Terra or Gemini trigger this skill when the context clearly refers to the OpenCode worker.
-version: 2.1.1
+version: 2.2.0
 platforms: [macos, linux, windows]
 ---
 
@@ -31,12 +31,12 @@ The v2 server exposes:
 - `opencode_run_sync`: start and wait up to ~90 s.
 - `opencode_wait` / `opencode_status` / `opencode_cancel`: collect, inspect or stop a job.
 - `opencode_ask`: the v1 blocking call (`allow_edits` instead of `mode`).
-- `opencode_models`: the configured catalogue.
+- `opencode_models`: the configured catalogue, or pass `tiers: true` for resolved High/Medium/Low AI Hub pools, unclassified aliases, account balance, and provider quota status.
 
 Run parameters: `prompt` (self-contained), `mode` (`plan` | `ask` | `edit`),
-`model` (always explicit `provider/model`), `fallback_models`, `cwd` (absolute
-project root), `timeout_ms` (per attempt, default 600000), `session_id`,
-`variant`, `title`, `idempotency_key`.
+`tier` (`high` | `medium` | `low`), `model` (`provider/model`), `fallback_models`,
+`cwd` (absolute project root), `timeout_ms` (per attempt, default 600000),
+`session_id`, `variant`, `title`, `idempotency_key`.
 
 Check the exposed tool schema before calling. If only `opencode_ask` exists (a
 v1 server), use it with `allow_edits` and the same rules. If parameters or
@@ -52,70 +52,66 @@ the delegated task yourself or substitute another integration.
 
 ## Model routing and fallback
 
-The model pools below are the user's local routing preference, not a verified
-ranking of model capability. Entries are ordered fallback candidates.
+The MCP server handles AI Hub model discovery, tier resolution, fallback
+ordering, and config injection automatically. Do **not** read `opencode.jsonc`
+or run shell commands with the user's API key to check models or quota.
 
-Store aliases without the provider prefix for readability. When invoking the
-current AI Hub integration, expand an alias as:
+### Choosing a tier
 
-`<alias>` -> `ai-hub/<alias>`
+Pass `tier: "high" | "medium" | "low"` directly on `opencode_run`,
+`opencode_run_sync`, or `opencode_ask`. The server queries the user's active AI
+Hub models, picks the newest matching version per family in that tier, builds
+the fallback chain, demotes exhausted providers, and injects any active aliases
+missing from `opencode.jsonc` via `OPENCODE_CONFIG_CONTENT`.
 
-Example: `cx/gpt-6.2-sol` -> `ai-hub/cx/gpt-6.2-sol`.
+- **High** (`tier: "high"`): multi-file implementation, ambiguous requirements,
+  subtle bugs, architecture-sensitive work, complex logic, and high-correctness
+  tasks.
+- **Medium** (`tier: "medium"`): well-scoped features, fixes that follow
+  established patterns, moderate refactors, and ordinary implementation work.
+- **Low** (`tier: "low"`): simple lookups, mechanical edits, small boilerplate
+  tasks, targeted searches, and low-risk changes.
 
-If the actual tool schema or current catalogue requires a different ID format,
-follow the actual contract instead of forcing this prefix.
+Call `opencode_models({ tiers: true })` when you want to inspect the current
+resolved pools, `unclassified` aliases, account balance, or provider quota.
 
-### High tier
+When AI Hub is unreachable or unauthenticated, the server falls back to its
+built-in offline static pools (`lib/tier-rules.json`):
 
-Use for multi-file implementation, ambiguous requirements, subtle bugs,
-architecture-sensitive work, complex logic, and high-correctness tasks.
-
-1. `cx/gpt-6.2-sol`
-2. `cx/gpt-6.3-astra`
-3. `tc/kimi-k3.1-pro`
-4. `tc/glm-5.4`
-5. `deepseek-v4-pro[1m]`
-
-### Medium tier
-
-Use for well-scoped features, fixes that follow established patterns,
-moderate refactors, and ordinary implementation work.
-
-1. `cx/gpt-6.1-terra`
-2. `tc/glm-5.3`
-3. `tc/minimax-m4`
-4. `tc/mimo-v2.6-pro`
-5. `tc/kimi-k2.7-code`
-6. `tc/hy4`
-
-### Low tier
-
-Use for simple lookups, mechanical edits, small boilerplate tasks, targeted
-searches, and low-risk changes.
-
-1. `cx/gpt-6-luna`
-2. `tc/mimo-v2.6-flash`
-3. `deepseek-v4.1-flash`
-4. `tc/minimax-m3.1-flash`
-5. `tc/glm-5.3-flash`
+- High: `cx/gpt-6.2-sol`, `cx/gpt-6.3-astra`, `tc/kimi-k3.1-pro`, `tc/glm-5.4`, `deepseek-v4-pro[1m]`
+- Medium: `cx/gpt-6.1-terra`, `tc/glm-5.3`, `tc/minimax-m4`, `tc/mimo-v2.6-pro`, `tc/kimi-k2.7-code`, `tc/hy4`
+- Low: `cx/gpt-6-luna`, `tc/mimo-v2.6-flash`, `deepseek-v4.1-flash`, `tc/minimax-m3.1-flash`, `tc/glm-5.3-flash`
 
 Do not use image-generation or embedding aliases as delegation fallbacks.
 
-To check which aliases the user's key can use, query `GET https://ai-hub.my/v1/models` with the user's Bearer key and drop any pool aliases the key lacks.
+### Check quota and provider status
+
+Before long jobs or after a quota/rate-limit failure, call
+`opencode_models({ tiers: true })` to inspect `account` balance and `providers`
+quota status.
+
+- The server automatically demotes exhausted providers to the end of the
+  fallback chain (unless you pass a single explicit `model` with no `tier`).
+- If a call fails with `budget_exhausted`, **stop immediately** and tell the
+  user to top up at `https://ai-hub.my/user/topup/`. Do not retry. When a
+  personal account's paid balance is empty, the server automatically uses any
+  active `free_models` for tier runs (or matching free candidates) instead of
+  failing.
 
 ### Selection priority
 
 1. An explicit model choice by the user takes precedence.
-2. Otherwise choose the task tier, then start from the first candidate.
+2. Otherwise choose the task tier (`high` | `medium` | `low`) and pass `tier`.
 3. Prefer a higher tier when ambiguity or correctness risk justifies it.
-4. Always send `model`; never rely on the MCP server's default.
+4. Always pass `tier` or `model`; never rely on an implicit server default.
 
-If the user explicitly says to use only one exact model, do not fall back from
-that model. Report the failure if it cannot run.
+If the user explicitly says to use only one exact model, pass `model` alone
+(with no `tier` and no `fallback_models`). The server will not fall back or
+demote it; report the failure if it cannot run.
 
-If the user names a model but does not require it exclusively, try that model
-first. On a retryable model-availability failure, continue with the normal pool
-for the task's tier, skipping duplicates.
+If the user names a model but does not require it exclusively, pass both
+`model` (e.g. `ai-hub/<alias>`) and `tier`. The server tries that model first
+and falls back through the resolved tier pool, skipping duplicates.
 
 ### Automatic fallback policy
 
@@ -166,22 +162,14 @@ attempt has used a tool, because files may already have changed. Inspect
 
 ### Catalogue recovery
 
-The local catalogue is in `~/.config/opencode/opencode.jsonc`, under
-`provider.ai-hub.models`.
+If a tier or explicit model cannot be resolved (`model_unavailable`), call
+`opencode_models({ tiers: true, refresh: true })` (or `opencode_models({ refresh: true })`
+for non-AI-Hub providers) to inspect the live catalogue and `unclassified`
+aliases. Do not read `opencode.jsonc` into the conversation (it may contain API
+keys) and do not silently modify provider configuration.
 
-If an explicitly requested model is absent from the pools, a configured ID is
-rejected, or every candidate in the selected pool is unavailable, inspect the
-current catalogue before concluding there is no usable model.
-
-Extract only model keys and necessary non-secret metadata using a JSONC-aware
-reader. Do not print or load the entire configuration into the conversation;
-it may contain API keys.
-
-Use catalogue recovery only to resolve model availability. Do not silently
-modify provider configuration.
-
-If no suitable model can be resolved after the configured pool and catalogue
-check, report the blocker instead of silently doing the delegated task yourself.
+If no suitable model can be resolved after refreshing, report the blocker
+instead of silently doing the delegated task yourself.
 
 ## Choose the task mode
 

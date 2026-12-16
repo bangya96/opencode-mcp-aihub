@@ -27,7 +27,7 @@ const INSTRUCTIONS = [
   'Modes: ask = read-only agent (edit, shell and subagent tools disabled); plan = same read-only agent answering with an implementation plan; edit = may change files and run commands.',
   'Plan-first workflow: opencode_run with mode plan, show the plan to the user, and only after approval call opencode_run with mode edit and the plan job\'s session_id.',
   'opencode_ask is the blocking v1 call. For longer work use opencode_run, then opencode_wait or opencode_status.',
-  'Always pass an absolute cwd and an explicit model (see opencode_models). opencode has no memory of this conversation.',
+  'Always pass an absolute cwd and either tier (high|medium|low) or an explicit model (see opencode_models with tiers: true). opencode has no memory of this conversation.',
 ].join('\n');
 
 const USAGE = `opencode-mcp ${VERSION}
@@ -43,10 +43,11 @@ async function serve() {
   const log = (msg) => {
     if (config.debug) process.stderr.write(`[opencode-mcp] ${msg}\n`);
   };
-  const [{ createServer }, { createTools }, { createModels }, platform, opencode, jobs] = await Promise.all([
+  const [{ createServer }, { createTools }, { createModels }, { createAiHub }, platform, opencode, jobs] = await Promise.all([
     import('./lib/mcp.mjs'),
     import('./lib/tools.mjs'),
     import('./lib/models.mjs'),
+    import('./lib/aihub.mjs'),
     import('./lib/platform.mjs'),
     import('./lib/opencode.mjs'),
     import('./lib/jobs.mjs'),
@@ -75,7 +76,8 @@ async function serve() {
     return store;
   };
 
-  const models = createModels({ getLaunch, probeOpenCode: opencode.probeOpenCode });
+  const aihub = createAiHub();
+  const models = createModels({ getLaunch, probeOpenCode: opencode.probeOpenCode, aihub });
   const tools = createTools({ config, getStore, models });
   const server = createServer({ name: 'opencode-mcp', version: VERSION, instructions: INSTRUCTIONS, tools, log });
 
@@ -97,12 +99,14 @@ async function serve() {
 
 async function doctor() {
   const config = loadConfig();
-  const [{ runDoctor, formatDoctor }, platform, opencode] = await Promise.all([
+  const [{ runDoctor, formatDoctor }, { createAiHub }, platform, opencode] = await Promise.all([
     import('./lib/doctor.mjs'),
+    import('./lib/aihub.mjs'),
     import('./lib/platform.mjs'),
     import('./lib/opencode.mjs'),
   ]);
-  const report = await runDoctor({ config, resolveLaunch: platform.resolveLaunch, probeOpenCode: opencode.probeOpenCode });
+  const aihub = createAiHub();
+  const report = await runDoctor({ config, resolveLaunch: platform.resolveLaunch, probeOpenCode: opencode.probeOpenCode, aihub });
   process.stdout.write(`${formatDoctor(report)}\n`);
   process.exitCode = report.ok ? 0 : 1;
 }
