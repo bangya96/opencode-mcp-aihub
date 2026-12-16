@@ -1,7 +1,7 @@
 ---
 name: opencode
 description: Delegate implementation, investigation, planning or code review to OpenCode through the opencode MCP tools (opencode_run / opencode_wait / opencode_ask) when the user asks to use OpenCode or explicitly assigns it a task. Triggers include "guna opencode", "suruh opencode", "ask opencode", and "delegate to opencode". Requests mentioning Terra or Gemini trigger this skill when the context clearly refers to the OpenCode worker.
-version: 2.1.0
+version: 2.1.1
 platforms: [macos, linux, windows]
 ---
 
@@ -60,7 +60,7 @@ current AI Hub integration, expand an alias as:
 
 `<alias>` -> `ai-hub/<alias>`
 
-Example: `cx/gpt-6.1-sol` -> `ai-hub/cx/gpt-6.1-sol`.
+Example: `cx/gpt-6.2-sol` -> `ai-hub/cx/gpt-6.2-sol`.
 
 If the actual tool schema or current catalogue requires a different ID format,
 follow the actual contract instead of forcing this prefix.
@@ -70,10 +70,10 @@ follow the actual contract instead of forcing this prefix.
 Use for multi-file implementation, ambiguous requirements, subtle bugs,
 architecture-sensitive work, complex logic, and high-correctness tasks.
 
-1. `cx/gpt-6.1-sol`
-2. `cx/gpt-6-astra`
-3. `kimi-k3`
-4. `glm-5.3`
+1. `cx/gpt-6.2-sol`
+2. `cx/gpt-6.3-astra`
+3. `tc/kimi-k3.1-pro`
+4. `tc/glm-5.4`
 5. `deepseek-v4-pro[1m]`
 
 ### Medium tier
@@ -82,11 +82,11 @@ Use for well-scoped features, fixes that follow established patterns,
 moderate refactors, and ordinary implementation work.
 
 1. `cx/gpt-6.1-terra`
-2. `glm-5`
-3. `mimo-v2.6-pro`
-4. `glm-5.2`
-5. `kimi-k2.6`
-6. `hy4-preview`
+2. `tc/glm-5.3`
+3. `tc/minimax-m4`
+4. `tc/mimo-v2.6-pro`
+5. `tc/kimi-k2.7-code`
+6. `tc/hy4`
 
 ### Low tier
 
@@ -94,11 +94,14 @@ Use for simple lookups, mechanical edits, small boilerplate tasks, targeted
 searches, and low-risk changes.
 
 1. `cx/gpt-6-luna`
-2. `mimo-v2.6-flash`
+2. `tc/mimo-v2.6-flash`
 3. `deepseek-v4.1-flash`
-4. `minimax-m3`
+4. `tc/minimax-m3.1-flash`
+5. `tc/glm-5.3-flash`
 
 Do not use image-generation or embedding aliases as delegation fallbacks.
+
+To check which aliases the user's key can use, query `GET https://ai-hub.my/v1/models` with the user's Bearer key and drop any pool aliases the key lacks.
 
 ### Selection priority
 

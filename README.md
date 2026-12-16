@@ -24,14 +24,37 @@ level's list.
 
 | Level | Used for | Model pool (tried in order) |
 |---|---|---|
-| 🔴 **High** | Changes across several files, unclear requirements, subtle bugs, architecture decisions, complex logic, work where correctness really matters | `cx/gpt-6.1-sol` → `cx/gpt-6-astra` → `kimi-k3` → `glm-5.3` → `deepseek-v4-pro[1m]` |
-| 🟡 **Medium** | Well-scoped features, fixes that follow an existing pattern, moderate refactors, ordinary implementation work | `cx/gpt-6.1-terra` → `glm-5` → `mimo-v2.6-pro` → `glm-5.2` → `kimi-k2.6` → `hy4-preview` |
-| 🟢 **Low** | Simple lookups, mechanical edits, small boilerplate, targeted searches, low-risk changes | `cx/gpt-6-luna` → `mimo-v2.6-flash` → `deepseek-v4.1-flash` → `minimax-m3` |
+| 🔴 **High** | Changes across several files, unclear requirements, subtle bugs, architecture decisions, complex logic, work where correctness really matters | `cx/gpt-6.2-sol` → `cx/gpt-6.3-astra` → `tc/kimi-k3.1-pro` → `tc/glm-5.4` → `deepseek-v4-pro[1m]` |
+| 🟡 **Medium** | Well-scoped features, fixes that follow an existing pattern, moderate refactors, ordinary implementation work | `cx/gpt-6.1-terra` → `tc/glm-5.3` → `tc/minimax-m4` → `tc/mimo-v2.6-pro` → `tc/kimi-k2.7-code` → `tc/hy4` |
+| 🟢 **Low** | Simple lookups, mechanical edits, small boilerplate, targeted searches, low-risk changes | `cx/gpt-6-luna` → `tc/mimo-v2.6-flash` → `deepseek-v4.1-flash` → `tc/minimax-m3.1-flash` → `tc/glm-5.3-flash` |
+
+Availability by AI Hub pakej (`Y` = included):
+
+| Alias | Lite | Standard | Pro | Max |
+|---|---|---|---|---|
+| `cx/gpt-6.2-sol` | - | - | Y | Y |
+| `cx/gpt-6.3-astra` | - | - | Y | Y |
+| `tc/kimi-k3.1-pro` | - | Y | Y | Y |
+| `tc/glm-5.4` | - | - | Y | Y |
+| `deepseek-v4-pro[1m]` | - | Y | Y | Y |
+| `cx/gpt-6.1-terra` | - | Y | Y | Y |
+| `tc/glm-5.3` | - | - | Y | Y |
+| `tc/minimax-m4` | - | Y | Y | Y |
+| `tc/mimo-v2.6-pro` | Y | Y | Y | Y |
+| `tc/kimi-k2.7-code` | Y | Y | Y | Y |
+| `tc/hy4` | Y | Y | Y | Y |
+| `cx/gpt-6-luna` | - | Y | Y | Y |
+| `tc/mimo-v2.6-flash` | Y | Y | Y | Y |
+| `deepseek-v4.1-flash` | Y | Y | Y | Y |
+| `tc/minimax-m3.1-flash` | Y | Y | Y | Y |
+| `tc/glm-5.3-flash` | Y | Y | Y | Y |
+
+Lite and Standard users should remove pool aliases their pakej does not include (the server skips aliases missing from `opencode.jsonc`).
 
 How the choice is made:
 
 1. **Your choice wins.** If you name a level or a model, for example *"use opencode high"* or
-   *"use opencode with glm-5.3"*, the agent uses it.
+   *"use opencode with tc/glm-5.3"*, the agent uses it.
 2. **Otherwise the agent judges the difficulty.** It reads the task, picks High, Medium or
    Low, and starts from the first model in that list. When a task is ambiguous or risky, it
    goes up a level rather than down.
@@ -65,7 +88,7 @@ Examples:
 | `opencode_status` | With `job_id`: that job's state and result. Without: jobs still in flight (`include_completed` for recent ones). |
 | `opencode_cancel` | Cancel a job and kill its process tree. |
 | `opencode_ask` | The v1 blocking call, unchanged: read-only by default, `allow_edits: true` to change files, status header output. |
-| `opencode_models` | The models opencode has configured, for example `ai-hub/cx/gpt-6.1-sol`. |
+| `opencode_models` | The models opencode has configured, for example `ai-hub/cx/gpt-6.2-sol`. |
 
 ### Modes
 
@@ -105,8 +128,8 @@ it can still run shell commands.
   ```
   status: ok
   category: ok
-  model_used: ai-hub/cx/gpt-6.1-sol
-  attempts: ai-hub/cx/gpt-6.1-sol → ok [42.1s]
+  model_used: ai-hub/cx/gpt-6.2-sol
+  attempts: ai-hub/cx/gpt-6.2-sol → ok [42.1s]
   elapsed: 42.1s
   ```
 
@@ -142,21 +165,22 @@ it can still run shell commands.
            "apiKey": "sk-hub-REPLACE_ME"
          },
          "models": {
-           "cx/gpt-6.1-sol": { "name": "cx/gpt-6.1-sol (via AI Hub)" },
-           "cx/gpt-6-astra": { "name": "cx/gpt-6-astra (via AI Hub)" },
-           "kimi-k3": { "name": "kimi-k3 (via AI Hub)" },
-           "glm-5.3": { "name": "glm-5.3 (via AI Hub)" },
+           "cx/gpt-6.2-sol": { "name": "cx/gpt-6.2-sol (via AI Hub)" },
+           "cx/gpt-6.3-astra": { "name": "cx/gpt-6.3-astra (via AI Hub)" },
+           "tc/kimi-k3.1-pro": { "name": "tc/kimi-k3.1-pro (via AI Hub)" },
+           "tc/glm-5.4": { "name": "tc/glm-5.4 (via AI Hub)" },
            "deepseek-v4-pro[1m]": { "name": "deepseek-v4-pro[1m] (via AI Hub)" },
            "cx/gpt-6.1-terra": { "name": "cx/gpt-6.1-terra (via AI Hub)" },
-           "glm-5": { "name": "glm-5 (via AI Hub)" },
-           "mimo-v2.6-pro": { "name": "mimo-v2.6-pro (via AI Hub)" },
-           "glm-5.2": { "name": "glm-5.2 (via AI Hub)" },
-           "kimi-k2.6": { "name": "kimi-k2.6 (via AI Hub)" },
-           "hy4-preview": { "name": "hy4-preview (via AI Hub)" },
+           "tc/glm-5.3": { "name": "tc/glm-5.3 (via AI Hub)" },
+           "tc/minimax-m4": { "name": "tc/minimax-m4 (via AI Hub)" },
+           "tc/mimo-v2.6-pro": { "name": "tc/mimo-v2.6-pro (via AI Hub)" },
+           "tc/kimi-k2.7-code": { "name": "tc/kimi-k2.7-code (via AI Hub)" },
+           "tc/hy4": { "name": "tc/hy4 (via AI Hub)" },
            "cx/gpt-6-luna": { "name": "cx/gpt-6-luna (via AI Hub)" },
-           "mimo-v2.6-flash": { "name": "mimo-v2.6-flash (via AI Hub)" },
+           "tc/mimo-v2.6-flash": { "name": "tc/mimo-v2.6-flash (via AI Hub)" },
            "deepseek-v4.1-flash": { "name": "deepseek-v4.1-flash (via AI Hub)" },
-           "minimax-m3": { "name": "minimax-m3 (via AI Hub)" }
+           "tc/minimax-m3.1-flash": { "name": "tc/minimax-m3.1-flash (via AI Hub)" },
+           "tc/glm-5.3-flash": { "name": "tc/glm-5.3-flash (via AI Hub)" }
          }
        }
      }
@@ -167,14 +191,16 @@ it can still run shell commands.
    (`skills/opencode/SKILL.md`). A pool alias missing from this block cannot be used:
    the server skips it (`model_unavailable` when no candidate is left).
 
-   > **If you are an AI agent installing this for a user:** do not stop at copying the
-   > snippet. Open the user's existing `opencode.jsonc`, read the `models` block of the
-   > `ai-hub` provider, and compare it with every alias in the three pools of
-   > `skills/opencode/SKILL.md`. Add each missing alias under `models` (the key is the bare
-   > alias, without the `ai-hub/` prefix), keeping the user's existing entries, `baseURL`
-   > and `apiKey` untouched. Then run the check in step 4 and confirm every pool alias
-   > shows up as `ai-hub/<alias>`. If the user's AI Hub key has no access to an alias,
-   > remove it from the pools in `SKILL.md` instead of leaving it in.
+   > **If you are an AI agent installing this for a user:** first run the `/v1/models` check
+   > in [Check which AI Hub models are active](#check-which-ai-hub-models-are-active) below
+   > with the user's key and only keep aliases that appear there. Do not stop at copying the
+   > snippet: open the user's existing `opencode.jsonc`, read the `models` block of the
+   > `ai-hub` provider, and compare it with the accessible aliases in the three pools of
+   > `skills/opencode/SKILL.md`. Add each missing accessible alias under `models` (the key
+   > is the bare alias, without the `ai-hub/` prefix), keeping the user's existing entries,
+   > `baseURL` and `apiKey` untouched, and remove any pool aliases the key lacks from both
+   > `opencode.jsonc` and `SKILL.md`. Then run the check in step 4 and confirm every remaining
+   > pool alias shows up as `ai-hub/<alias>`.
 
 4. Check that it works:
 
@@ -192,6 +218,46 @@ it can still run shell commands.
    ```bash
    git clone https://github.com/bangya96/opencode-mcp-aihub.git
    ```
+
+### Check which AI Hub models are active
+
+AI Hub aliases change over time. You can query the live list directly from the API:
+
+- **Whole active catalogue (no token needed):** `GET https://ai-hub.my/public/models` returns
+  `{"models":[{"alias","provider","hitMultiplier","missMultiplier","outputMultiplier",...}]}`.
+
+  ```bash
+  # Using Node (already required):
+  curl -s https://ai-hub.my/public/models | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>JSON.parse(s).models.forEach(m=>console.log(m.alias)))"
+
+  # Using jq:
+  curl -s https://ai-hub.my/public/models | jq -r '.models[].alias'
+  ```
+
+- **Per pakej (no token needed):** `curl -s https://ai-hub.my/public/group-models/<groupId>`
+
+  | Pakej | Group ID |
+  |---|---|
+  | Lite | `cmpyt4mcb007ynhf5qrnsuel8` |
+  | Standard | `cmpz297710006wuoib4wh2yhs` |
+  | Pro | `cmqvn05kb0d3g10sr5k82navo` |
+  | Max | `cmt2o610xlp417h5m8hiyi6ii` |
+
+  *(Group IDs may change; the AI Hub pricing page is the authoritative reference.)*
+
+- **Exactly what your key can use (authoritative):** `GET https://ai-hub.my/v1/models` returns an
+  OpenAI-style list `{"object":"list","data":[{"id":...}]}`. Never commit or paste a real API key.
+
+  ```bash
+  # Using Node:
+  curl -s https://ai-hub.my/v1/models -H "Authorization: Bearer sk-hub-REPLACE_ME" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>JSON.parse(s).data.forEach(m=>console.log(m.id)))"
+
+  # Using jq:
+  curl -s https://ai-hub.my/v1/models -H "Authorization: Bearer sk-hub-REPLACE_ME" | jq -r '.data[].id'
+  ```
+
+Multipliers (`hitMultiplier`, `missMultiplier`, `outputMultiplier`) are token-weight factors
+(higher = more balance used per token), useful for picking cheaper fallbacks.
 
 ---
 
